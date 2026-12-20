@@ -44,7 +44,7 @@
     .wrap {
       max-width: 1140px;
       margin: 0 auto;
-      padding: 24px 18px 64px;
+      padding: 20px 18px 64px;
     }
 
     .topbar {
@@ -251,7 +251,7 @@
     }
     .lot-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: auto; }
 
-    .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin: 18px 0; }
+    .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin: 18px 0 0; }
     .tab {
       padding: 10px 16px;
       border-radius: 12px;
@@ -437,7 +437,7 @@
     <section id="guestView" class="hidden">
       <div class="section-head" style="margin-top:22px;">
         <div>
-          <span class="pill pill-ok">Гостевой каталог</span>
+          <span class="pill pill-ok" id="guestBadge">Гостевой каталог</span>
           <h2 style="margin:8px 0 4px;" id="guestTitle">Актуальные лоты</h2>
           <p id="guestSubtitle">Без внутренних заметок агента · Связь в @elexiq</p>
         </div>
@@ -445,6 +445,9 @@
           <button class="btn btn-blue" id="guestSendSelectionBtn" type="button">Отправить выбор в Telegram</button>
           <button class="btn" id="guestBackHomeBtn" type="button">На главную</button>
         </div>
+      </div>
+      <div class="note-box" style="margin-bottom:16px;" id="guestReactionSummary">
+        Отметки сохраняются только в текущей вкладке и не отправляются в базу автоматически.
       </div>
       <div class="lot-grid" id="guestLots"></div>
     </section>
@@ -521,6 +524,7 @@
         <div class="two-col">
           <div class="card">
             <h3 style="margin-top:0;">PIN-код входа</h3>
+            <p style="color:var(--muted);font-size:14px;" id="pinStatusText">Статус PIN проверяется...</p>
             <div class="field"><label>Новый PIN (от 4 символов)</label><input id="newPinInput" type="password" /></div>
             <button class="btn btn-primary" id="savePinBtn" type="button">Обновить PIN</button>
           </div>
@@ -530,6 +534,7 @@
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
               <button class="btn btn-blue" id="exportBackupBtn" type="button">Экспортировать</button>
               <label class="btn" style="cursor:pointer;">Импортировать<input id="importBackupFile" type="file" accept=".json" class="hidden" /></label>
+              <button class="btn btn-danger" id="resetSeedBtn" type="button">Сбросить демо-данные</button>
             </div>
           </div>
         </div>
@@ -577,7 +582,8 @@
 
   <div class="backdrop" id="clientModal">
     <div class="modal">
-      <h3 style="margin-top:0;">Добавить клиента</h3>
+      <h3 style="margin-top:0;" id="clientModalTitle">Добавить клиента</h3>
+      <input type="hidden" id="clientId" />
       <div class="field"><label>Имя / источник</label><input id="clientName" /></div>
       <div class="two-col">
         <div class="field"><label>Контакт</label><input id="clientContact" /></div>
@@ -630,6 +636,7 @@
     let unlocked = false;
     let lastActivity = Date.now();
     let guestReactions = {};
+    let activeGuestPayload = null;
 
     function loadState() {
       try {
@@ -711,9 +718,15 @@
     }
 
     function renderGuest(payload) {
+      activeGuestPayload = payload || null;
       const lots = payload?.lots || state.lots.filter((l) => l.status !== "Архив");
+      $("#guestBadge").textContent = payload?.clientName ? "Персональная подборка" : "Гостевой каталог";
       $("#guestTitle").textContent = payload?.clientName ? `Подборка для: ${payload.clientName}` : "Витрина актуальных лотов";
       $("#guestSubtitle").textContent = payload?.budget ? `Бюджет: ${fmtRub(payload.budget)} · Заметки скрыты` : "Заметки скрыты · Связь в @elexiq";
+
+      const marked = lots.filter((l) => guestReactions[l.id]).length;
+      $("#guestReactionSummary").innerHTML = `Отмечено лотов: <strong>${marked} из ${lots.length}</strong>. Отметки не отправляются в базу автоматически — нажмите <strong>«Отправить выбор в Telegram»</strong>, чтобы передать их <strong>@elexiq</strong>.`;
+
       $("#guestLots").innerHTML = lots.map((l) => {
         const cur = guestReactions[l.id] || "";
         return `
@@ -736,6 +749,7 @@
       const active = state.lots.filter((l) => l.status === "Активен").length;
       const arch = state.lots.filter((l) => l.status === "Архив").length;
       $("#agentStats").innerHTML = `<span class="pill">Активных: ${active}</span><span class="pill">В архиве: ${arch}</span><span class="pill">Клиентов: ${state.clients.length}</span>`;
+      $("#pinStatusText").textContent = safeStorageGet(PIN_KEY) ? "PIN-код установлен в этом браузере." : "PIN-код ещё не задан — он создастся при первом входе.";
 
       const q = ($("#searchInput").value || "").toLowerCase().trim();
       const type = $("#typeFilter").value;
@@ -768,8 +782,10 @@
             <div class="lot-loc">${esc(c.contact || "—")} · Лотов: ${(c.lotIds || []).length}</div>
             <div class="lot-meta">${esc(c.note || "")}</div>
             <div class="lot-actions">
+              <button class="btn btn-sm" data-edit-client="${esc(c.id)}" type="button">Изменить</button>
               <button class="btn btn-sm" data-copy-client="${esc(url)}" type="button">Копировать ссылку</button>
               <a class="btn btn-sm btn-soft" href="${esc(url)}" target="_blank" rel="noopener">Гостевой вид</a>
+              <a class="btn btn-sm btn-soft" href="https://t.me/elexiq?text=${encodeURIComponent("Подборка для " + c.name + ": " + url)}" target="_blank" rel="noopener">Telegram</a>
               <button class="btn btn-sm btn-danger" data-del-client="${esc(c.id)}" type="button">Удалить</button>
             </div>
           </article>
@@ -780,8 +796,12 @@
     }
 
     function renderComms() {
+      const prevClient = $("#commsClient").value;
+      const prevLot = $("#commsLot").value;
       $("#commsClient").innerHTML = state.clients.map((c) => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join("");
       $("#commsLot").innerHTML = `<option value="">— Без привязки к лоту —</option>` + state.lots.map((l) => `<option value="${esc(l.id)}">${esc(l.title)}</option>`).join("");
+      if (prevClient && state.clients.some((c) => c.id === prevClient)) $("#commsClient").value = prevClient;
+      if (prevLot && state.lots.some((l) => l.id === prevLot)) $("#commsLot").value = prevLot;
       updateCommsMessage();
     }
 
@@ -804,7 +824,7 @@
       $("#guestView").classList.toggle("hidden", name !== "guest");
       $("#agentView").classList.toggle("hidden", name !== "agent");
       if (name === "landing") renderLanding();
-      if (name === "guest") renderGuest(parseGuestHash());
+      if (name === "guest") renderGuest(parseGuestHash() || activeGuestPayload);
       if (name === "agent") renderAgent();
     }
 
@@ -851,7 +871,24 @@
       showView("agent");
     }
 
-    $("#navHomeBtn").onclick = () => { history.replaceState(null, "", location.pathname); route(); };
+    function openClientModal(client) {
+      $("#clientModalTitle").textContent = client ? "Изменить клиента" : "Добавить клиента";
+      $("#clientId").value = client?.id || "";
+      $("#clientName").value = client?.name || "";
+      $("#clientContact").value = client?.contact || "";
+      $("#clientBudget").value = client?.budget || "";
+      $("#clientNote").value = client?.note || "";
+      const selected = new Set(client?.lotIds || []);
+      $("#clientLotsChecklist").innerHTML = state.lots.map((l) => `
+        <label style="display:flex;align-items:center;gap:8px;font-weight:400;">
+          <input type="checkbox" value="${esc(l.id)}" ${selected.has(l.id) ? "checked" : ""} style="width:auto;" />
+          <span>${esc(l.title)} (${fmtRub(l.price)})</span>
+        </label>
+      `).join("");
+      $("#clientModal").classList.add("open");
+    }
+
+    $("#navHomeBtn").onclick = () => { history.replaceState(null, "", location.pathname); activeGuestPayload = null; route(); };
     $("#navCatalogBtn").onclick = () => showView("guest");
     $("#heroCatalogBtn").onclick = () => showView("guest");
     $("#landingAllCatalogBtn").onclick = () => showView("guest");
@@ -880,7 +917,15 @@
     $("#addLotBtn").onclick = () => {
       $("#lotModalTitle").textContent = "Новый лот";
       $("#lotId").value = "";
-      ["lotTitle", "lotLocation", "lotPrice", "lotDeposit", "lotFormat", "lotDeadline", "lotNote"].forEach((id) => ($("#" + id).value = ""));
+      $("#lotTitle").value = "";
+      $("#lotType").value = "Машиноместо";
+      $("#lotStatus").value = "Активен";
+      $("#lotLocation").value = "";
+      $("#lotPrice").value = "";
+      $("#lotDeposit").value = "";
+      $("#lotFormat").value = "";
+      $("#lotDeadline").value = "";
+      $("#lotNote").value = "";
       $("#lotModal").classList.add("open");
     };
     $("#lotCancelBtn").onclick = () => $("#lotModal").classList.remove("open");
@@ -895,48 +940,62 @@
     };
 
     $("#agentLots").addEventListener("click", (e) => {
-      const editId = e.target.dataset.editLot;
-      const delId = e.target.dataset.delLot;
+      const btn = e.target.closest("button");
+      if (!btn) return;
+      const editId = btn.dataset.editLot;
+      const delId = btn.dataset.delLot;
       if (editId) {
         const l = state.lots.find((x) => x.id === editId);
         if (!l) return;
         $("#lotModalTitle").textContent = "Изменить лот";
-        ["lotId", "lotTitle", "lotType", "lotStatus", "lotLocation", "lotPrice", "lotDeposit", "lotFormat", "lotDeadline", "lotNote"].forEach((k) => {
-          const prop = k.replace("lot", "").toLowerCase();
-          $("#" + k).value = l[prop] ?? "";
-        });
+        $("#lotId").value = l.id;
+        $("#lotTitle").value = l.title || "";
+        $("#lotType").value = l.type || "Машиноместо";
+        $("#lotStatus").value = l.status || "Активен";
+        $("#lotLocation").value = l.location || "";
+        $("#lotPrice").value = l.price ?? "";
+        $("#lotDeposit").value = l.deposit ?? "";
+        $("#lotFormat").value = l.format || "";
+        $("#lotDeadline").value = l.deadline || "";
+        $("#lotNote").value = l.note || "";
         $("#lotModal").classList.add("open");
       }
       if (delId) { state.lots = state.lots.filter((x) => x.id !== delId); saveState(); renderAgent(); toast("Удалено"); }
     });
 
-    $("#addClientBtn").onclick = () => {
-      ["clientName", "clientContact", "clientBudget", "clientNote"].forEach((id) => ($("#" + id).value = ""));
-      $("#clientLotsChecklist").innerHTML = state.lots.map((l) => `<label style="display:flex;align-items:center;gap:8px;font-weight:400;"><input type="checkbox" value="${esc(l.id)}" style="width:auto;" /><span>${esc(l.title)}</span></label>`).join("");
-      $("#clientModal").classList.add("open");
-    };
+    $("#addClientBtn").onclick = () => openClientModal(null);
     $("#clientCancelBtn").onclick = () => $("#clientModal").classList.remove("open");
     $("#clientSaveBtn").onclick = () => {
       const name = $("#clientName").value.trim();
       if (!name) return toast("Укажите имя");
+      const id = $("#clientId").value || "cl-" + Date.now();
       const lotIds = [...$("#clientLotsChecklist").querySelectorAll("input:checked")].map((i) => i.value);
-      state.clients.unshift({ id: "cl-" + Date.now(), name, contact: $("#clientContact").value.trim(), budget: Number($("#clientBudget").value || 0), note: $("#clientNote").value.trim(), lotIds });
-      saveState(); $("#clientModal").classList.remove("open"); renderAgent(); toast("Добавлено");
+      const item = { id, name, contact: $("#clientContact").value.trim(), budget: Number($("#clientBudget").value || 0), note: $("#clientNote").value.trim(), lotIds };
+      const idx = state.clients.findIndex((c) => c.id === id);
+      if (idx >= 0) state.clients[idx] = item; else state.clients.unshift(item);
+      saveState(); $("#clientModal").classList.remove("open"); renderAgent(); toast("Сохранено");
     };
 
     $("#clientsList").addEventListener("click", (e) => {
-      if (e.target.dataset.copyClient) { navigator.clipboard?.writeText(e.target.dataset.copyClient); toast("Ссылка скопирована"); }
-      if (e.target.dataset.delClient) { state.clients = state.clients.filter((c) => c.id !== e.target.dataset.delClient); saveState(); renderAgent(); toast("Удалено"); }
+      const btn = e.target.closest("button");
+      if (!btn) return;
+      if (btn.dataset.editClient) {
+        const c = state.clients.find((x) => x.id === btn.dataset.editClient);
+        if (c) openClientModal(c);
+      }
+      if (btn.dataset.copyClient) { navigator.clipboard?.writeText(btn.dataset.copyClient); toast("Ссылка скопирована"); }
+      if (btn.dataset.delClient) { state.clients = state.clients.filter((c) => c.id !== btn.dataset.delClient); saveState(); renderAgent(); toast("Удалено"); }
     });
 
     $("#guestLots").addEventListener("click", (e) => {
-      if (!e.target.dataset.react) return;
-      guestReactions[e.target.dataset.react] = e.target.dataset.val;
-      renderGuest(parseGuestHash());
+      const btn = e.target.closest("button[data-react]");
+      if (!btn) return;
+      guestReactions[btn.dataset.react] = btn.dataset.val;
+      renderGuest(parseGuestHash() || activeGuestPayload);
     });
 
     $("#guestSendSelectionBtn").onclick = () => {
-      const lots = parseGuestHash()?.lots || state.lots.filter((l) => l.status !== "Архив");
+      const lots = (parseGuestHash() || activeGuestPayload)?.lots || state.lots.filter((l) => l.status !== "Архив");
       const text = `Здравствуйте! Мой выбор:\n${lots.map((l) => `• ${l.title} — ${guestReactions[l.id] || "Без отметки"}`).join("\n")}`;
       window.open(`https://t.me/elexiq?text=${encodeURIComponent(text)}`, "_blank", "noopener");
     };
@@ -952,7 +1011,15 @@
       const salt = [...crypto.getRandomValues(new Uint8Array(8))].map((b) => b.toString(16).padStart(2, "0")).join("");
       safeStorageSet(PIN_KEY, JSON.stringify({ salt, hash: await hashPin(pin, salt) }));
       $("#newPinInput").value = "";
+      renderAgent();
       toast("PIN обновлён");
+    };
+
+    $("#resetSeedBtn").onclick = () => {
+      state = cloneSeed();
+      saveState();
+      renderAgent();
+      toast("Демо-данные восстановлены");
     };
 
     async function deriveKey(password, salt) {
