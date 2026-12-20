@@ -372,7 +372,7 @@
         <h1>Персональные подборки лотов без лишнего шума и утечки заметок</h1>
         <p>
           Помогаю находить и проверять объекты на торгах и рынке недвижимости: сверяю сроки,
-          ориентир по задатку и статус, формирую ссылки для клиентов и веду переговоры в Telegram.
+          ориентир по задатку и статус, формирую постоянные ссылки для клиентов и веду переговоры в Telegram.
         </p>
         <div class="hero-actions">
           <button class="btn btn-blue" id="heroCatalogBtn" type="button">Смотреть актуальные лоты</button>
@@ -393,7 +393,7 @@
           <ul class="role-list">
             <li><strong>Отбор и фильтрация:</strong> убираю дубли и неактуальные позиции.</li>
             <li><strong>Контроль сроков и задатка:</strong> подсвечиваю дедлайны подачи заявок.</li>
-            <li><strong>Персональные ссылки:</strong> собираю подборку под бюджет клиента (<code>#client=...</code>).</li>
+            <li><strong>Постоянные ссылки:</strong> подборка подтягивает свежие цены из <code>public-lots.json</code>.</li>
             <li><strong>Сопровождение в @elexiq:</strong> разбираю документы и координирую шаги.</li>
           </ul>
         </div>
@@ -401,8 +401,8 @@
           <div class="card" style="background:var(--surface-2);">
             <div class="pill">Как устроена архитектура</div>
             <p style="margin:10px 0 0;font-size:14px;color:var(--muted);">
-              Автономный SPA без серверной базы данных. Данные агента хранятся в <code>localStorage</code>
-              с PIN-защитой и зашифрованным JSON-экспортом.
+              Публичный срез без заметок хранится в <code>public-lots.json</code>, а приватный кабинет
+              агента — в <code>localStorage</code> с PIN-защитой и зашифрованным JSON-бэкапом.
             </p>
           </div>
           <div class="note-box">
@@ -457,7 +457,7 @@
         <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center;">
           <div>
             <h2 style="margin:0;">Кабинет агента по торгам</h2>
-            <div class="brand-sub">Валяев М.Д. · @elexiq · Локальное хранилище</div>
+            <div class="brand-sub">Валяев М.Д. · @elexiq · Локальное хранилище + публикация public-lots.json</div>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;" id="agentStats"></div>
         </div>
@@ -483,7 +483,7 @@
 
       <div id="tab-clients" class="section hidden">
         <div class="section-head">
-          <div><h2>Клиенты и подборки</h2><p>Ссылки #client=... без внутренних заметок</p></div>
+          <div><h2>Клиенты и подборки</h2><p>Постоянные ссылки ?client=... (без заметок) с обратной совместимостью с #client=...</p></div>
           <button class="btn btn-blue" id="addClientBtn" type="button">+ Добавить клиента</button>
         </div>
         <div class="lot-grid" id="clientsList"></div>
@@ -510,7 +510,10 @@
             </div>
           </div>
           <div class="card">
-            <h3 style="margin-top:0;">Гостевая ссылка (#client=...)</h3>
+            <h3 style="margin-top:0;">Постоянная ссылка клиента (?client=...)</h3>
+            <p style="color:var(--muted);font-size:14px;">
+              Не меняется при правке цен и состава подборки — достаточно обновить <code>public-lots.json</code> в репозитории.
+            </p>
             <div class="code-box" id="guestLinkBox"></div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
               <button class="btn" id="copyGuestLinkBtn" type="button">Скопировать ссылку</button>
@@ -529,11 +532,12 @@
             <button class="btn btn-primary" id="savePinBtn" type="button">Обновить PIN</button>
           </div>
           <div class="card">
-            <h3 style="margin-top:0;">Зашифрованный JSON-бэкап</h3>
-            <div class="field"><label>Пароль (от 6 символов)</label><input id="backupPassInput" type="password" /></div>
+            <h3 style="margin-top:0;">Бэкап и публикация витрины</h3>
+            <div class="field"><label>Пароль для AES-GCM бэкапа (от 6 символов)</label><input id="backupPassInput" type="password" /></div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
-              <button class="btn btn-blue" id="exportBackupBtn" type="button">Экспортировать</button>
+              <button class="btn btn-blue" id="exportBackupBtn" type="button">Экспортировать бэкап</button>
               <label class="btn" style="cursor:pointer;">Импортировать<input id="importBackupFile" type="file" accept=".json" class="hidden" /></label>
+              <button class="btn btn-soft" id="exportPublicJsonBtn" type="button">Скачать public-lots.json</button>
               <button class="btn btn-danger" id="resetSeedBtn" type="button">Сбросить демо-данные</button>
             </div>
           </div>
@@ -572,7 +576,7 @@
         <div class="field"><label>Формат</label><input id="lotFormat" /></div>
         <div class="field"><label>Дедлайн</label><input id="lotDeadline" type="date" /></div>
       </div>
-      <div class="field"><label>Внутренняя заметка</label><textarea id="lotNote"></textarea></div>
+      <div class="field"><label>Внутренняя заметка (не попадает в public-lots.json)</label><textarea id="lotNote"></textarea></div>
       <div style="display:flex;gap:8px;justify-content:flex-end;">
         <button class="btn" id="lotCancelBtn" type="button">Отмена</button>
         <button class="btn btn-blue" id="lotSaveBtn" type="button">Сохранить</button>
@@ -603,6 +607,7 @@
   <script>
     const STORAGE_KEY = "vm_lots_portal_v1";
     const PIN_KEY = "vm_lots_pin_v1";
+    const PUBLIC_JSON_URL = "./public-lots.json";
     const AUTO_LOCK_MS = 15 * 60 * 1000;
 
     const SEED_DATA = {
@@ -633,6 +638,7 @@
     function safeStorageSet(k, v) { try { localStorage.setItem(k, v); } catch {} }
 
     let state = loadState();
+    let publicSnapshot = null;
     let unlocked = false;
     let lastActivity = Date.now();
     let guestReactions = {};
@@ -661,11 +667,17 @@
       toast._t = setTimeout(() => el.classList.remove("show"), 2400);
     }
 
-    function encodeBase64Url(obj) {
-      const bytes = new TextEncoder().encode(JSON.stringify(obj));
-      let bin = "";
-      bytes.forEach((b) => (bin += String.fromCharCode(b)));
-      return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    async function loadPublicSnapshot() {
+      try {
+        const res = await fetch(`${PUBLIC_JSON_URL}?t=${Date.now()}`, { cache: "no-store" });
+        if (!res.ok) return null;
+        const data = await res.json();
+        if (!data || !Array.isArray(data.lots)) return null;
+        publicSnapshot = data;
+        return data;
+      } catch {
+        return null;
+      }
     }
 
     function decodeBase64Url(str) {
@@ -682,30 +694,71 @@
       try { return decodeBase64Url(h.slice(8)); } catch { return null; }
     }
 
-    function buildGuestUrl(client) {
-      const lots = state.lots
-        .filter((l) => (client?.lotIds || []).includes(l.id))
-        .map(({ id, title, type, status, location, price, deposit, format, deadline }) => ({ id, title, type, status, location, price, deposit, format, deadline }));
-      const payload = {
-        clientName: client?.name || "Подборка клиента",
-        budget: client?.budget || 0,
-        lots: lots.length ? lots : state.lots.filter((l) => l.status !== "Архив").map(({ id, title, type, status, location, price, deposit, format, deadline }) => ({ id, title, type, status, location, price, deposit, format, deadline }))
+    function getClientIdFromUrl() {
+      const q = new URLSearchParams(location.search).get("client");
+      if (q) return q;
+      const h = location.hash || "";
+      if (h.startsWith("#view=")) return decodeURIComponent(h.slice(6));
+      return null;
+    }
+
+    function buildPermanentClientUrl(clientId) {
+      const base = `${location.origin}${location.pathname}`;
+      return clientId ? `${base}?client=${encodeURIComponent(clientId)}` : base;
+    }
+
+    function stripLotNote(l) {
+      const { id, title, type, status, location: loc, price, deposit, format, deadline } = l;
+      return { id, title, type, status, location: loc, price, deposit, format, deadline };
+    }
+
+    function getCatalogSourceLots() {
+      if (publicSnapshot && Array.isArray(publicSnapshot.lots)) {
+        return publicSnapshot.lots.map(stripLotNote);
+      }
+      return state.lots.map(stripLotNote);
+    }
+
+    function buildGuestPayloadFromSource() {
+      const legacy = parseGuestHash();
+      if (legacy) return legacy;
+
+      const clientId = getClientIdFromUrl();
+      const lotsAll = getCatalogSourceLots();
+      const clientsMap = publicSnapshot?.clients || {};
+      const localClient = state.clients.find((c) => c.id === clientId);
+      const pubClient = clientId ? (clientsMap[clientId] || localClient) : null;
+
+      if (pubClient) {
+        const ids = pubClient.lotIds || [];
+        const lots = ids.length ? lotsAll.filter((l) => ids.includes(l.id)) : lotsAll.filter((l) => l.status !== "Архив");
+        return {
+          clientName: pubClient.name || `Подборка ${clientId}`,
+          budget: pubClient.budget || 0,
+          lots
+        };
+      }
+
+      return {
+        clientName: null,
+        budget: 0,
+        lots: lotsAll.filter((l) => l.status !== "Архив")
       };
-      return `${location.origin}${location.pathname}#client=${encodeBase64Url(payload)}`;
     }
 
     const statusPill = (s) => s === "Активен" ? '<span class="pill pill-ok">Активен</span>' : s === "Скоро старт" ? '<span class="pill pill-warn">Скоро старт</span>' : '<span class="pill pill-arch">Архив</span>';
 
     function renderLanding() {
-      const activeCount = state.lots.filter((l) => l.status === "Активен").length;
-      const soonCount = state.lots.filter((l) => l.status === "Скоро старт").length;
+      const sourceLots = getCatalogSourceLots();
+      const activeCount = sourceLots.filter((l) => l.status === "Активен").length;
+      const soonCount = sourceLots.filter((l) => l.status === "Скоро старт").length;
       $("#heroStats").innerHTML = `
         <div class="stat-box"><div class="stat-num">${activeCount}</div><div class="stat-lbl">Активных лотов</div></div>
         <div class="stat-box"><div class="stat-num">${soonCount}</div><div class="stat-lbl">Скоро старт</div></div>
         <div class="stat-box"><div class="stat-num">@elexiq</div><div class="stat-lbl">Прямой контакт агента</div></div>
-        <div class="stat-box"><div class="stat-num">0 ₽</div><div class="stat-lbl">Серверная база</div></div>
+        <div class="stat-box"><div class="stat-num">${publicSnapshot ? "LIVE JSON" : "LOCAL"}</div><div class="stat-lbl">Источник витрины</div></div>
       `;
-      $("#landingLots").innerHTML = state.lots.filter((l) => l.status !== "Архив").slice(0, 3).map((l) => `
+      $("#landingLots").innerHTML = sourceLots.filter((l) => l.status !== "Архив").slice(0, 3).map((l) => `
         <article class="lot-card">
           <div class="lot-top"><span class="pill">${esc(l.type)}</span>${statusPill(l.status)}</div>
           <h3 class="lot-title">${esc(l.title)}</h3>
@@ -718,11 +771,12 @@
     }
 
     function renderGuest(payload) {
-      activeGuestPayload = payload || null;
-      const lots = payload?.lots || state.lots.filter((l) => l.status !== "Архив");
-      $("#guestBadge").textContent = payload?.clientName ? "Персональная подборка" : "Гостевой каталог";
-      $("#guestTitle").textContent = payload?.clientName ? `Подборка для: ${payload.clientName}` : "Витрина актуальных лотов";
-      $("#guestSubtitle").textContent = payload?.budget ? `Бюджет: ${fmtRub(payload.budget)} · Заметки скрыты` : "Заметки скрыты · Связь в @elexiq";
+      const resolved = payload || buildGuestPayloadFromSource();
+      activeGuestPayload = resolved;
+      const lots = resolved.lots || [];
+      $("#guestBadge").textContent = resolved.clientName ? "Постоянная подборка" : "Гостевой каталог";
+      $("#guestTitle").textContent = resolved.clientName ? `Подборка для: ${resolved.clientName}` : "Витрина актуальных лотов";
+      $("#guestSubtitle").textContent = resolved.budget ? `Бюджет: ${fmtRub(resolved.budget)} · Заметки скрыты` : "Заметки скрыты · Связь в @elexiq";
 
       const marked = lots.filter((l) => guestReactions[l.id]).length;
       $("#guestReactionSummary").innerHTML = `Отмечено лотов: <strong>${marked} из ${lots.length}</strong>. Отметки не отправляются в базу автоматически — нажмите <strong>«Отправить выбор в Telegram»</strong>, чтобы передать их <strong>@elexiq</strong>.`;
@@ -774,12 +828,12 @@
       `).join("");
 
       $("#clientsList").innerHTML = state.clients.map((c) => {
-        const url = buildGuestUrl(c);
+        const url = buildPermanentClientUrl(c.id);
         return `
           <article class="lot-card">
             <div class="lot-top"><span class="pill pill-ok">Клиент</span><span class="pill">Бюджет: ${fmtRub(c.budget)}</span></div>
             <h3 class="lot-title">${esc(c.name)}</h3>
-            <div class="lot-loc">${esc(c.contact || "—")} · Лотов: ${(c.lotIds || []).length}</div>
+            <div class="lot-loc">ID: <code>${esc(c.id)}</code> · ${esc(c.contact || "—")} · Лотов: ${(c.lotIds || []).length}</div>
             <div class="lot-meta">${esc(c.note || "")}</div>
             <div class="lot-actions">
               <button class="btn btn-sm" data-edit-client="${esc(c.id)}" type="button">Изменить</button>
@@ -809,7 +863,7 @@
       const client = state.clients.find((c) => c.id === $("#commsClient").value) || state.clients[0];
       const lot = state.lots.find((l) => l.id === $("#commsLot").value);
       const scenario = $("#commsScenario").value;
-      const link = buildGuestUrl(client);
+      const link = buildPermanentClientUrl(client?.id || "");
       $("#guestLinkBox").textContent = link;
       const lotLabel = lot ? `«${lot.title}» (${fmtRub(lot.price)})` : "из подборки";
       let text = `Здравствуйте! Интересует лот ${lotLabel}. Подскажите, пожалуйста, детали.`;
@@ -824,13 +878,14 @@
       $("#guestView").classList.toggle("hidden", name !== "guest");
       $("#agentView").classList.toggle("hidden", name !== "agent");
       if (name === "landing") renderLanding();
-      if (name === "guest") renderGuest(parseGuestHash() || activeGuestPayload);
+      if (name === "guest") renderGuest(parseGuestHash() || activeGuestPayload || buildGuestPayloadFromSource());
       if (name === "agent") renderAgent();
     }
 
-    function route() {
-      const guest = parseGuestHash();
-      if (guest) return showView("guest");
+    async function route() {
+      await loadPublicSnapshot();
+      const hasGuestParam = Boolean(parseGuestHash() || getClientIdFromUrl());
+      if (hasGuestParam) return showView("guest");
       if (unlocked) return showView("agent");
       showView("landing");
     }
@@ -888,10 +943,15 @@
       $("#clientModal").classList.add("open");
     }
 
-    $("#navHomeBtn").onclick = () => { history.replaceState(null, "", location.pathname); activeGuestPayload = null; route(); };
-    $("#navCatalogBtn").onclick = () => showView("guest");
-    $("#heroCatalogBtn").onclick = () => showView("guest");
-    $("#landingAllCatalogBtn").onclick = () => showView("guest");
+    function makeClientId() {
+      const rand = [...crypto.getRandomValues(new Uint8Array(3))].map((b) => b.toString(16).padStart(2, "0")).join("");
+      return `cl-${rand}`;
+    }
+
+    $("#navHomeBtn").onclick = () => { history.replaceState(null, "", location.pathname); activeGuestPayload = null; showView("landing"); };
+    $("#navCatalogBtn").onclick = () => { activeGuestPayload = null; showView("guest"); };
+    $("#heroCatalogBtn").onclick = () => { activeGuestPayload = null; showView("guest"); };
+    $("#landingAllCatalogBtn").onclick = () => { activeGuestPayload = null; showView("guest"); };
     $("#guestBackHomeBtn").onclick = () => showView("landing");
     const goAgent = () => unlocked ? showView("agent") : openPinModal();
     $("#navAgentBtn").onclick = goAgent;
@@ -968,7 +1028,7 @@
     $("#clientSaveBtn").onclick = () => {
       const name = $("#clientName").value.trim();
       if (!name) return toast("Укажите имя");
-      const id = $("#clientId").value || "cl-" + Date.now();
+      const id = $("#clientId").value || makeClientId();
       const lotIds = [...$("#clientLotsChecklist").querySelectorAll("input:checked")].map((i) => i.value);
       const item = { id, name, contact: $("#clientContact").value.trim(), budget: Number($("#clientBudget").value || 0), note: $("#clientNote").value.trim(), lotIds };
       const idx = state.clients.findIndex((c) => c.id === id);
@@ -983,7 +1043,7 @@
         const c = state.clients.find((x) => x.id === btn.dataset.editClient);
         if (c) openClientModal(c);
       }
-      if (btn.dataset.copyClient) { navigator.clipboard?.writeText(btn.dataset.copyClient); toast("Ссылка скопирована"); }
+      if (btn.dataset.copyClient) { navigator.clipboard?.writeText(btn.dataset.copyClient); toast("Постоянная ссылка скопирована"); }
       if (btn.dataset.delClient) { state.clients = state.clients.filter((c) => c.id !== btn.dataset.delClient); saveState(); renderAgent(); toast("Удалено"); }
     });
 
@@ -991,11 +1051,11 @@
       const btn = e.target.closest("button[data-react]");
       if (!btn) return;
       guestReactions[btn.dataset.react] = btn.dataset.val;
-      renderGuest(parseGuestHash() || activeGuestPayload);
+      renderGuest(activeGuestPayload);
     });
 
     $("#guestSendSelectionBtn").onclick = () => {
-      const lots = (parseGuestHash() || activeGuestPayload)?.lots || state.lots.filter((l) => l.status !== "Архив");
+      const lots = (activeGuestPayload || buildGuestPayloadFromSource()).lots || [];
       const text = `Здравствуйте! Мой выбор:\n${lots.map((l) => `• ${l.title} — ${guestReactions[l.id] || "Без отметки"}`).join("\n")}`;
       window.open(`https://t.me/elexiq?text=${encodeURIComponent(text)}`, "_blank", "noopener");
     };
@@ -1020,6 +1080,28 @@
       saveState();
       renderAgent();
       toast("Демо-данные восстановлены");
+    };
+
+    $("#exportPublicJsonBtn").onclick = () => {
+      const clientsMap = {};
+      state.clients.forEach((c) => {
+        clientsMap[c.id] = {
+          name: c.name,
+          budget: Number(c.budget || 0),
+          lotIds: Array.isArray(c.lotIds) ? c.lotIds : []
+        };
+      });
+      const payload = {
+        updatedAt: new Date().toISOString().slice(0, 10),
+        lots: state.lots.map(stripLotNote),
+        clients: clientsMap
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "public-lots.json";
+      a.click();
+      toast("public-lots.json выгружен");
     };
 
     async function deriveKey(password, salt) {
@@ -1058,7 +1140,7 @@
 
     ["click", "keydown"].forEach((ev) => window.addEventListener(ev, () => (lastActivity = Date.now())));
     setInterval(() => {
-      if (unlocked && !parseGuestHash() && Date.now() - lastActivity > AUTO_LOCK_MS) {
+      if (unlocked && !parseGuestHash() && !getClientIdFromUrl() && Date.now() - lastActivity > AUTO_LOCK_MS) {
         unlocked = false; showView("landing"); toast("Автоблокировка");
       }
     }, 30000);
