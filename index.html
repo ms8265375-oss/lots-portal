@@ -540,6 +540,11 @@
               <button class="btn btn-soft" id="exportPublicJsonBtn" type="button">Скачать public-lots.json</button>
               <button class="btn btn-danger" id="resetSeedBtn" type="button">Сбросить демо-данные</button>
             </div>
+            <div class="field" style="margin-top:12px;">
+              <label>GitHub Token (в памяти вкладки, не сохраняется в коде)</label>
+              <input id="ghTokenInput" type="password" placeholder="github_pat_..." autocomplete="off" />
+            </div>
+            <button class="btn btn-primary" id="publishSiteBtn" type="button">Опубликовать на сайт</button>
           </div>
         </div>
       </div>
@@ -607,8 +612,14 @@
   <script>
     const STORAGE_KEY = "vm_lots_portal_v1";
     const PIN_KEY = "vm_lots_pin_v1";
+    const SESSION_PAT_KEY = "vm_gh_pat_tmp";
     const PUBLIC_JSON_URL = "./public-lots.json";
     const AUTO_LOCK_MS = 15 * 60 * 1000;
+
+    const GH_OWNER = "ms8265375-oss";
+    const GH_REPO = "lots-portal";
+    const GH_BRANCH = "main";
+    const GH_PATH = "public-lots.json";
 
     const SEED_DATA = {
       lots: [
@@ -636,6 +647,9 @@
 
     function safeStorageGet(k) { try { return localStorage.getItem(k); } catch { return null; } }
     function safeStorageSet(k, v) { try { localStorage.setItem(k, v); } catch {} }
+    function safeSessionGet(k) { try { return sessionStorage.getItem(k); } catch { return null; } }
+    function safeSessionSet(k, v) { try { sessionStorage.setItem(k, v); } catch {} }
+    function safeSessionRemove(k) { try { sessionStorage.removeItem(k); } catch {} }
 
     let state = loadState();
     let publicSnapshot = null;
@@ -804,6 +818,8 @@
       const arch = state.lots.filter((l) => l.status === "Архив").length;
       $("#agentStats").innerHTML = `<span class="pill">Активных: ${active}</span><span class="pill">В архиве: ${arch}</span><span class="pill">Клиентов: ${state.clients.length}</span>`;
       $("#pinStatusText").textContent = safeStorageGet(PIN_KEY) ? "PIN-код установлен в этом браузере." : "PIN-код ещё не задан — он создастся при первом входе.";
+      const cachedPat = safeSessionGet(SESSION_PAT_KEY);
+      if (cachedPat && !$("#ghTokenInput").value) $("#ghTokenInput").value = cachedPat;
 
       const q = ($("#searchInput").value || "").toLowerCase().trim();
       const type = $("#typeFilter").value;
@@ -948,6 +964,14 @@
       return `cl-${rand}`;
     }
 
+    function lockAgent() {
+      unlocked = false;
+      safeSessionRemove(SESSION_PAT_KEY);
+      if ($("#ghTokenInput")) $("#ghTokenInput").value = "";
+      showView("landing");
+      toast("Заблокировано");
+    }
+
     $("#navHomeBtn").onclick = () => { history.replaceState(null, "", location.pathname); activeGuestPayload = null; showView("landing"); };
     $("#navCatalogBtn").onclick = () => { activeGuestPayload = null; showView("guest"); };
     $("#heroCatalogBtn").onclick = () => { activeGuestPayload = null; showView("guest"); };
@@ -956,7 +980,7 @@
     const goAgent = () => unlocked ? showView("agent") : openPinModal();
     $("#navAgentBtn").onclick = goAgent;
     $("#heroAgentBtn").onclick = goAgent;
-    $("#lockBtn").onclick = () => { unlocked = false; showView("landing"); toast("Заблокировано"); };
+    $("#lockBtn").onclick = lockAgent;
     $("#pinCancelBtn").onclick = () => $("#pinModal").classList.remove("open");
     $("#pinSubmitBtn").onclick = submitPin;
     $("#pinInput").addEventListener("keydown", (e) => { if (e.key === "Enter") submitPin(); });
@@ -1082,7 +1106,7 @@
       toast("Демо-данные восстановлены");
     };
 
-    $("#exportPublicJsonBtn").onclick = () => {
+    function buildPublicPayload() {
       const clientsMap = {};
       state.clients.forEach((c) => {
         clientsMap[c.id] = {
@@ -1091,17 +1115,69 @@
           lotIds: Array.isArray(c.lotIds) ? c.lotIds : []
         };
       });
-      const payload = {
+      return {
         updatedAt: new Date().toISOString().slice(0, 10),
         lots: state.lots.map(stripLotNote),
         clients: clientsMap
       };
-      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+    }
+
+    function toBase64Utf8(str) {
+      const bytes = new TextEncoder().encode(str);
+      let bin = "";
+      bytes.forEach((b) => (bin += String.fromCharCode(b)));
+      return btoa(bin);
+    }
+
+    $("#exportPublicJsonBtn").onclick = () => {
+      const blob = new Blob([JSON.stringify(buildPublicPayload(), null, 2)], { type: "application/json" });
       const a = document.createElement("a");
       a.href = URL.createObjectURL(blob);
       a.download = "public-lots.json";
       a.click();
       toast("public-lots.json выгружен");
+    };
+
+    $("#publishSiteBtn").onclick = async () => {
+      const inputToken = ($("#ghTokenInput")?.value || "").trim();
+      const token = inputToken || (safeSessionGet(SESSION_PAT_KEY) || "").trim();
+      if (!token) return toast("Вставьте GitHub Token");
+      if (inputToken) safeSessionSet(SESSION_PAT_KEY, inputToken);
+
+      const apiBase = `https://api.github.com/repos/${GH_OWNER}/${GH_REPO}/contents/${GH_PATH}`;
+      const headers = {
+        Authorization: `Bearer ${token}`,
+        Accept: "application/vnd.github+json",
+        "Content-Type": "application/json"
+      };
+
+      try {
+        let sha = undefined;
+        const getRes = await fetch(`${apiBase}?ref=${GH_BRANCH}`, { headers });
+        if (getRes.ok) {
+          const current = await getRes.json();
+          sha = current.sha;
+        } else if (getRes.status !== 404) {
+          return toast(`Ошибка чтения (${getRes.status})`);
+        }
+
+        const content = toBase64Utf8(JSON.stringify(buildPublicPayload(), null, 2));
+        const putRes = await fetch(apiBase, {
+          method: "PUT",
+          headers,
+          body: JSON.stringify({
+            message: `Update public-lots.json (${new Date().toISOString().slice(0, 16)})`,
+            content,
+            branch: GH_BRANCH,
+            ...(sha ? { sha } : {})
+          })
+        });
+
+        if (!putRes.ok) return toast(`Ошибка публикации (${putRes.status})`);
+        toast("Опубликовано, ждём сборку Pages");
+      } catch {
+        toast("Сетевая ошибка при публикации");
+      }
     };
 
     async function deriveKey(password, salt) {
@@ -1141,7 +1217,8 @@
     ["click", "keydown"].forEach((ev) => window.addEventListener(ev, () => (lastActivity = Date.now())));
     setInterval(() => {
       if (unlocked && !parseGuestHash() && !getClientIdFromUrl() && Date.now() - lastActivity > AUTO_LOCK_MS) {
-        unlocked = false; showView("landing"); toast("Автоблокировка");
+        lockAgent();
+        toast("Автоблокировка");
       }
     }, 30000);
 
