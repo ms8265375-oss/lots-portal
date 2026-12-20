@@ -1,17 +1,5 @@
 {
   "updatedAt": "2026-12-20",
-  "lots": [
-    {
-      "id": "lot-1797779723734",
-      "title": "соня",
-      "type": "Машиноместо",
-      "status": "Активен",
-      "location": "",
-      "price": 0,
-      "deposit": 0,
-      "format": "",
-      "deadline": ""
-    }
-  ],
+  "lots": [],
   "clients": {}
 }
