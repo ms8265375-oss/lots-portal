@@ -1,5 +1,14 @@
 {
-  "updatedAt": "2026-12-20",
+  "updatedAt": "2026-12-24",
   "lots": [],
-  "clients": {}
+  "clients": {
+    "cl-1": {
+      "name": "Александр (Avito)",
+      "budget": 2500000,
+      "lotIds": [
+        "lot-2",
+        "lot-3"
+      ]
+    }
+  }
 }
